@@ -32,7 +32,7 @@ export const BASEMAPS = [
     id: 'vgin-most-recent',
     label: 'Virginia aerial (VGIN)',
     tiles: ['https://vginmaps.vdem.virginia.gov/arcgis/rest/services/VBMP_Imagery/MostRecentImagery_WGS/MapServer/tile/{z}/{y}/{x}'],
-    maxzoom: 20,
+    maxzoom: 19, // the cache stops at level 19 (about 0.23 m here); level 20 tiles return 404, so closer views enlarge 19
     attribution: 'Imagery: <a href="https://vgin.vdem.virginia.gov/pages/cl-vgin-data-usage" target="_blank" rel="noopener">VGIN / VBMP</a>, CC0. General information only; not for design, construction or flood plain determination.',
     note: 'Virginia only, sharper (about 1 ft). CC0 (VGIN data usage page).',
   },
