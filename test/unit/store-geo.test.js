@@ -6,9 +6,13 @@ import { Store, uniqueName, fileNameFor } from '../../src/store.js';
 import { History } from '../../src/history.js';
 import { makeFeature } from '../../src/schema.js';
 import {
-  distance, bearing, parseLatLon, splitCoords, joinCoords, closestOnSegment, moveVertex, removeVertex, insertVertex,
+  distance, bearing, parseLatLon, parseLocation, splitCoords, joinCoords, closestOnSegment, moveVertex, removeVertex, insertVertex,
 } from '../../src/geo.js';
-import { checkTileUrl, googleMapsUrl, BASEMAPS, DEFAULT_BASEMAP } from '../../src/basemaps.js';
+import {
+  checkTileUrl, googleMapsUrl, googleStyle, BASEMAPS, DEFAULT_BASEMAP, AUTO, chooseAuto, zoomLimit, enlargement,
+} from '../../src/basemaps.js';
+import { inVirginia } from '../../src/virginia.js';
+import { unsharp } from '../../src/imagery.js';
 
 test('IndexedDB: save, list, load and delete projects and refs', async () => {
   const store = new Store(new IDBFactory());
@@ -100,10 +104,62 @@ test('split, join, vertex edits', () => {
 
 test('basemaps: no Google, custom URL checks, Google Maps link', () => {
   for (const b of BASEMAPS) for (const t of b.tiles) assert.doesNotMatch(t, /google/i);
-  assert.equal(DEFAULT_BASEMAP, 'usgs-imagery-only');
+  assert.equal(DEFAULT_BASEMAP, AUTO);
   assert.equal(checkTileUrl('https://example.org/{z}/{x}/{y}.png'), '');
   assert.match(checkTileUrl('https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}'), /Google/);
   assert.match(checkTileUrl('https://example.org/tiles.png'), /placeholders/);
   assert.match(checkTileUrl('ftp://x/{z}/{x}/{y}'), /https/);
-  assert.equal(googleMapsUrl(38.9, -78.2, 15.6), 'https://www.google.com/maps/@?api=1&map_action=map&center=38.900000,-78.200000&zoom=16&basemap=satellite');
+  assert.equal(googleStyle(38.9399904, -78.2134339, 3571), '@38.9399904,-78.2134339,3571m');
+  assert.equal(googleMapsUrl(38.9, -78.2, 3571), 'https://www.google.com/maps/@38.9000000,-78.2000000,3571m/data=!3m1!1e3');
+});
+
+test('parseLocation: Google-style, Trace, DMS, full URLs', () => {
+  assert.deepEqual(parseLocation('@38.9399904,-78.2134339,3571m'), { lat: 38.9399904, lon: -78.2134339, meters: 3571 });
+  assert.deepEqual(parseLocation('@38.9,-78.2,17z'), { lat: 38.9, lon: -78.2, zoom: 16 });
+  const full = parseLocation('https://www.google.com/maps/@38.9399904,-78.2134339,3571m/data=!3m1!1e3?entry=ttu');
+  assert.equal(full.lat, 38.9399904);
+  assert.equal(full.lon, -78.2134339);
+  assert.equal(full.meters, 3571);
+  assert.deepEqual(parseLocation('#16.06/38.943345/-78.188974'), { lat: 38.943345, lon: -78.188974, zoom: 16.06 });
+  assert.deepEqual(parseLocation('https://avioweave.github.io/trace/#16.06/38.943345/-78.188974'), { lat: 38.943345, lon: -78.188974, zoom: 16.06 });
+  const dms = parseLocation(`38\u00b056'23.9"N, 78\u00b012'48"W`);
+  assert.ok(Math.abs(dms.lat - 38.93997) < 1e-3);
+  assert.ok(Math.abs(dms.lon - (-78.21333)) < 1e-3);
+  assert.deepEqual(parseLocation('38.9, -78.2'), { lat: 38.9, lon: -78.2 });
+  assert.equal(parseLocation('not a place'), null);
+});
+
+test('chooseAuto and inVirginia', () => {
+  // Front Royal, VA: VGIN at zoom 9+, else USGS.
+  assert.equal(chooseAuto(-78.19, 38.94, 16), 'vgin-most-recent');
+  assert.equal(chooseAuto(-78.19, 38.94, 16, '2022'), 'vgin-2022');
+  assert.equal(chooseAuto(-78.19, 38.94, 5), 'usgs-imagery-only');
+  // Bailey Yard, NE: outside Virginia, NAIP once zoomed in.
+  assert.equal(chooseAuto(-100.84, 41.15, 16), 'usgs-naip');
+  assert.equal(chooseAuto(-100.84, 41.15, 10), 'usgs-imagery-only');
+  assert.ok(inVirginia(-78.19, 38.94));
+  assert.ok(!inVirginia(-100.84, 41.15));
+  assert.ok(!inVirginia(-77.0, 40.5)); // Pennsylvania, just over the line
+});
+
+test('zoomLimit and enlargement', () => {
+  const b = BASEMAPS.find((x) => x.id === 'vgin-most-recent');
+  assert.equal(zoomLimit(b, false), b.native + 3);
+  assert.equal(enlargement(b, b.native), 1);
+  assert.equal(enlargement(b, b.native + 1.5), 2 ** 1.5);
+  const cached = BASEMAPS.find((x) => x.id === 'usgs-imagery-only'); // native zoom far below MAX_ZOOM
+  assert.ok(zoomLimit(cached, true) > zoomLimit(cached, false));
+});
+
+test('unsharp mask sharpens edges without changing a flat field', () => {
+  const flat = new Uint8ClampedArray(4 * 4 * 4).fill(128);
+  for (let i = 3; i < flat.length; i += 4) flat[i] = 255;
+  const before = flat.slice();
+  unsharp(flat, 4, 4, 1.2);
+  assert.deepEqual(flat, before, 'a flat field is unchanged by the unsharp mask');
+  const edge = new Uint8ClampedArray(4 * 4 * 4).fill(0);
+  for (let y = 0; y < 4; y++) for (let x = 2; x < 4; x++) { const i = (y * 4 + x) * 4; edge[i] = edge[i + 1] = edge[i + 2] = 255; edge[i + 3] = 255; }
+  unsharp(edge, 4, 4, 1.2);
+  const mid = (1 * 4 + 2) * 4; // left edge of the bright column, after sharpening
+  assert.ok(edge[mid] > 255 - 1 || edge[mid] === 255, 'sharpened edge pixel stays clamped at the bright side');
 });

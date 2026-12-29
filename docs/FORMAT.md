@@ -56,7 +56,7 @@ Each feature has a string `id` (a UUID, stable across edits, so two exports can 
 | `note` | no | Free text. |
 | `confidence` | no | `low`, `medium` or `high`. |
 | `observer` | no | Who traced it (free text, from "Your name for new shapes" or typed per feature). |
-| `traced_on` | no | The basemap that was on screen when the shape was drawn, set automatically: `usgs-imagery-only`, `usgs-naip`, `usgs-topo`, `vgin-most-recent`, `osm-standard` or `custom`. Lowercase letters, digits, `.`, `_`, `-`. |
+| `traced_on` | no | The basemap that was on screen when the shape was drawn, set automatically: `usgs-imagery-only`, `usgs-naip`, `usgs-topo`, `vgin-most-recent`, `vgin-YYYY` (a specific VGIN flight year, e.g. `vgin-2022`), `osm-standard` or `custom`. Lowercase letters, digits, `.`, `_`, `-`. |
 
 Shapes must be traced from the page's own basemaps (USGS and state imagery). The "Google Maps" link in the status
 bar opens the same spot for looking only; Google's terms don't allow copying shapes from its imagery.

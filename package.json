@@ -1,6 +1,6 @@
 {
   "name": "@avioweave/trace",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "AvioWeave Trace: draw tracks, roads, crossings, bridges and junctions over public-domain aerial imagery and export GeoJSON. Part of the AvioWeave family.",
   "type": "module",
