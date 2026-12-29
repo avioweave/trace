@@ -1,0 +1,36 @@
+{
+  "name": "@avioweave/trace",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AvioWeave Trace: draw tracks, roads, crossings, bridges and junctions over public-domain aerial imagery and export GeoJSON. Part of the AvioWeave family.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/unit/",
+    "test:browser": "node --test test/browser/",
+    "test:all": "node --test test/unit/ test/browser/",
+    "serve": "python3 -m http.server 6180 --bind 127.0.0.1"
+  },
+  "keywords": [
+    "avioweave",
+    "geojson",
+    "maplibre",
+    "tracing",
+    "railroad",
+    "aerial-imagery",
+    "naip"
+  ],
+  "author": "Lewis Moten",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/avioweave/trace.git"
+  },
+  "homepage": "https://avioweave.github.io/trace/",
+  "bugs": {
+    "url": "https://github.com/avioweave/trace/issues"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "6.2.9",
+    "playwright": "1.64.1"
+  }
+}

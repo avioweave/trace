@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AvioWeave Trace</title>
+<meta name="description" content="Trace tracks, roads, crossings, bridges and junctions over public-domain aerial imagery, and export them as GeoJSON. Everything stays in your browser.">
+<link rel="icon" href="brand/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="brand/favicon-32.png">
+<link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+<link rel="stylesheet" href="vendor/maplibre-gl/maplibre-gl.css">
+<link rel="stylesheet" href="app.css">
+<script>
+  // Apply the saved theme before first paint.
+  (function () {
+    var t = localStorage.getItem('trace.theme');
+    if (!t) t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    document.documentElement.dataset.theme = t;
+  })();
+</script>
+</head>
+<body>
+<header class="bar" id="topbar">
+  <a class="brand" href="https://avioweave.github.io/" title="AvioWeave home"><img src="brand/avioweave-icon-rounded.svg" width="22" height="22" alt=""><span>AvioWeave</span></a>
+  <h1>Trace</h1>
+  <div class="tools" role="toolbar" aria-label="Drawing tools">
+    <button type="button" data-mode="select" title="Select and edit (V or Esc)" aria-pressed="true"><span class="ic">&#x2196;</span><span class="lb">Select</span><kbd>V</kbd></button>
+    <button type="button" data-mode="point" title="Add a point (P)" aria-pressed="false"><span class="ic">&#x25CF;</span><span class="lb">Point</span><kbd>P</kbd></button>
+    <button type="button" data-mode="line" title="Draw a line (L)" aria-pressed="false"><span class="ic">&#x2571;</span><span class="lb">Line</span><kbd>L</kbd></button>
+    <button type="button" data-mode="area" title="Draw an area (A)" aria-pressed="false"><span class="ic">&#x25B1;</span><span class="lb">Area</span><kbd>A</kbd></button>
+    <button type="button" data-mode="measure" title="Measure distance and bearing (M)" aria-pressed="false"><span class="ic">&#x21A6;</span><span class="lb">Measure</span><kbd>M</kbd></button>
+  </div>
+  <div class="tools">
+    <button type="button" id="undo" title="Undo (Ctrl/Cmd+Z)" disabled>&#x21B6;<span class="lb">Undo</span></button>
+    <button type="button" id="redo" title="Redo (Ctrl/Cmd+Shift+Z)" disabled>&#x21B7;<span class="lb">Redo</span></button>
+  </div>
+  <label class="project-pick" title="Project (saved in this browser)"><span class="sr">Project</span><select id="project-select"></select></label>
+  <span id="save-state" class="save-state" title="">Not saved yet</span>
+  <div class="spacer"></div>
+  <button type="button" id="theme" title="Dark / light">&#x25D0;</button>
+  <button type="button" id="help-btn" title="Help and shortcuts (?)">?</button>
+</header>
+
+<main id="main">
+  <div id="map" aria-label="Map"></div>
+  <div id="measure-box" class="float" hidden></div>
+  <aside id="panel" aria-label="Side panel">
+    <nav class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="feature" aria-selected="true">Feature</button>
+      <button type="button" role="tab" data-tab="layers" aria-selected="false">Layers</button>
+      <button type="button" role="tab" data-tab="files" aria-selected="false">Files</button>
+      <button type="button" id="panel-collapse" title="Hide panel" aria-label="Hide panel">&#x276F;</button>
+    </nav>
+
+    <section class="tab" id="tab-feature" role="tabpanel">
+      <div id="feature-empty">
+        <p class="hint">Pick a tool (P point, L line, A area) and click on the map. Click a shape to edit it here.</p>
+        <div class="row"><input id="list-filter" type="search" placeholder="Filter features" aria-label="Filter features"></div>
+        <p id="list-count" class="muted"></p>
+        <ul id="feature-list" class="flist"></ul>
+      </div>
+      <form id="feature-form" hidden autocomplete="off">
+        <div class="ftitle"><strong id="f-title"></strong><span id="f-geom" class="muted"></span></div>
+        <label>Type <select id="f-kind" name="kind"></select></label>
+        <div id="f-fields"></div>
+        <label>Note <textarea id="f-note" name="note" rows="3" placeholder="What you see here"></textarea></label>
+        <label>Confidence <select id="f-confidence" name="confidence"><option value="">(not set)</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option></select></label>
+        <label>Observer <input id="f-observer" name="observer" type="text" placeholder="Your name"></label>
+        <div class="meta muted"><span>Date <span id="f-date"></span></span> <span>Traced on <span id="f-traced"></span></span></div>
+        <div class="actions">
+          <button type="button" id="f-split" title="Split the line at the selected point (S)">Split (S)</button>
+          <button type="button" id="f-join" title="Join two selected lines (J)">Join (J)</button>
+          <button type="button" id="f-reverse" title="Reverse the line direction (R)">Reverse (R)</button>
+          <button type="button" id="f-zoom">Zoom to</button>
+          <button type="button" id="f-delete" class="danger" title="Delete (Del)">Delete</button>
+        </div>
+        <p id="f-multi" class="muted" hidden></p>
+      </form>
+    </section>
+
+    <section class="tab" id="tab-layers" role="tabpanel" hidden>
+      <h2>Basemap</h2>
+      <div id="basemaps" class="radios"></div>
+      <div id="custom-url-row" class="row" hidden>
+        <input id="custom-url" type="url" placeholder="https://example.org/tiles/{z}/{x}/{y}.png" aria-label="Custom tile URL">
+        <button type="button" id="custom-apply">Use</button>
+      </div>
+      <label class="slider">Basemap brightness <input id="basemap-opacity" type="range" min="0.2" max="1" step="0.05" value="1"></label>
+      <h2>My drawing</h2>
+      <label class="check"><input type="checkbox" id="show-drawing" checked> Show my drawing</label>
+      <label class="check"><input type="checkbox" id="snap-refs" checked> Snap to reference layers</label>
+      <p class="muted small">Hold Alt (Option) while clicking or dragging to place without snapping.</p>
+      <div id="legend" class="legend"></div>
+      <h2>Reference layers <span class="muted small">(read-only)</span></h2>
+      <div class="row">
+        <input id="ref-url" type="url" placeholder="GeoJSON or .pmtiles URL" aria-label="Reference layer URL">
+        <button type="button" id="ref-add-url">Add</button>
+      </div>
+      <div class="row"><button type="button" id="ref-add-file">Add file…</button><input id="ref-file" type="file" accept=".geojson,.json,.pmtiles" multiple hidden></div>
+      <ul id="ref-list" class="rlist"></ul>
+    </section>
+
+    <section class="tab" id="tab-files" role="tabpanel" hidden>
+      <h2>Project</h2>
+      <div class="row"><input id="project-name" type="text" aria-label="Project name"><button type="button" id="project-new">New</button></div>
+      <div id="project-delete-row" class="row"><button type="button" id="project-delete" class="danger">Delete project…</button></div>
+      <div id="project-delete-confirm" class="confirm" hidden></div>
+      <label>Your name for new shapes <input id="observer-default" type="text" placeholder="Observer name"></label>
+      <h2>Export</h2>
+      <div class="row wrap">
+        <button type="button" id="export-download">Download .geojson</button>
+        <button type="button" id="export-copy">Copy JSON</button>
+        <button type="button" id="export-show">Show JSON</button>
+      </div>
+      <textarea id="export-text" rows="8" readonly hidden aria-label="Exported JSON"></textarea>
+      <h2>Import</h2>
+      <div class="row wrap">
+        <button type="button" id="import-file">Open file…</button>
+        <button type="button" id="import-paste">Paste JSON…</button>
+        <input id="import-file-input" type="file" accept=".geojson,.json,application/geo+json,application/json" multiple hidden>
+      </div>
+      <p class="muted small">You can also drop .geojson files on the map.</p>
+      <h2>Folder <span class="muted small">(e.g. a shared USB drive)</span></h2>
+      <div id="folder-box"></div>
+    </section>
+  </aside>
+  <button type="button" id="panel-open" title="Show panel" hidden>&#x276E; Panel</button>
+</main>
+
+<footer class="bar status" id="statusbar">
+  <button type="button" id="coords" class="coords" title="Click to copy lat, lon">–</button>
+  <span id="zoom" class="muted">z–</span>
+  <form id="goto" class="goto" autocomplete="off"><input id="goto-input" type="text" placeholder="Go to lat, lon" aria-label="Go to latitude, longitude"><button type="submit">Go</button></form>
+  <a id="gmaps" href="#" target="_blank" rel="noopener" title="Open this spot in Google Maps, for looking only">Google Maps ↗</a>
+  <span class="gnote" title="Google's imagery terms don't allow copying shapes from it. Trace from this page's own basemaps (USGS, state imagery).">look only; trace from USGS/state imagery here</span>
+  <span id="message" class="message" role="status" aria-live="polite"></span>
+</footer>
+
+<dialog id="paste-dialog" class="dlg">
+  <form method="dialog" class="dlg-body">
+    <h2>Paste JSON</h2>
+    <p class="muted small">A GeoJSON FeatureCollection (for example one exported from this page).</p>
+    <textarea id="paste-text" rows="12" aria-label="JSON to import" spellcheck="false"></textarea>
+    <p id="paste-error" class="error" hidden></p>
+    <div class="actions">
+      <button type="button" id="paste-add">Add to this project</button>
+      <button type="button" id="paste-new">Open as new project</button>
+      <button type="button" id="paste-cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="help-dialog" class="dlg wide">
+  <div class="dlg-body">
+    <div class="dlg-head"><h2>AvioWeave Trace</h2><button type="button" id="help-close" aria-label="Close">✕</button></div>
+    <div class="dlg-scroll cols">
+      <section>
+        <h3>Draw</h3>
+        <p><kbd>P</kbd> point, <kbd>L</kbd> line, <kbd>A</kbd> area, <kbd>M</kbd> measure, <kbd>V</kbd>/<kbd>Esc</kbd> select.</p>
+        <p>Line/area: click to add points. Finish with a double-click, <kbd>Enter</kbd> or a click on the last point (area: on the first point). <kbd>Backspace</kbd> or <kbd>Ctrl/Cmd+Z</kbd> removes the last point, <kbd>Esc</kbd> cancels.</p>
+        <p>New points snap to nearby corners (yellow ring) and lines (cyan ring) of your drawing and of reference layers. Hold <kbd>Alt/Option</kbd> to place freely.</p>
+        <h3>Edit</h3>
+        <p>Click a shape to select it; Shift-click adds more. Drag a white handle to move a point; drag a small middle handle to add a point. Click a handle, then <kbd>Del</kbd> removes that point.</p>
+        <p><kbd>S</kbd> splits a line at the selected point, <kbd>J</kbd> joins two selected lines, <kbd>R</kbd> reverses a line, <kbd>Del</kbd> deletes the selection. <kbd>Ctrl/Cmd+Z</kbd> undo, <kbd>Ctrl/Cmd+Shift+Z</kbd> redo.</p>
+      </section>
+      <section>
+        <h3>Map</h3>
+        <p>Scroll or pinch to zoom, drag to pan. The address bar keeps the view (<code>#zoom/lat/lon</code>), so you can share a link to a spot. Click the coordinates at the bottom to copy them; type <code>lat, lon</code> in “Go to”.</p>
+        <p>Google Maps opens the same spot for comparison only: its terms don't allow tracing from it, so trace from this page's basemaps (USGS, Virginia VGIN). Each new shape records the basemap it was drawn on (<code>traced_on</code>).</p>
+        <h3>Saving</h3>
+        <p>Every change is saved in this browser (IndexedDB), per project. Nothing is sent anywhere. To share, use Files → Download, Copy JSON or a folder. In Chrome and Edge, Files → Folder can save to and open from a folder such as a USB drive; Safari and Firefox download the file instead.</p>
+        <p>The JSON format is documented in <a href="https://github.com/avioweave/trace/blob/main/docs/FORMAT.md" target="_blank" rel="noopener">docs/FORMAT.md</a>.</p>
+      </section>
+    </div>
+  </div>
+</dialog>
+
+<script src="vendor/maplibre-gl/maplibre-gl.js"></script>
+<script src="vendor/pmtiles/pmtiles.js"></script>
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
