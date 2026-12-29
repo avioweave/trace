@@ -61,6 +61,100 @@ export function parseLatLon(text) {
   return { lat, lon };
 }
 
+// ---------------- locations from text (Google-style, DMS, Trace links) ----------------
+
+const EARTH_CIRC = 40075016.686; // Web Mercator equator length, meters
+
+// Map zoom (MapLibre, 512 px world) that shows `meters` of ground across `px` screen pixels at `lat`.
+export function metersToZoom(meters, lat, px) {
+  const mpp = meters / Math.max(1, px);
+  return Math.log2((EARTH_CIRC * Math.cos(rad(lat))) / (512 * mpp));
+}
+
+// Ground meters covered by `px` screen pixels at map zoom `zoom` and `lat`.
+export function zoomToMeters(zoom, lat, px) {
+  return ((EARTH_CIRC * Math.cos(rad(lat))) / (512 * 2 ** zoom)) * px;
+}
+
+const NUM = '[-+]?\\d+(?:\\.\\d+)?';
+
+// One coordinate in degrees/minutes/seconds: 38°56'23.9"N, 38 56 23.9 N, N38°56.398', 78d12m48s W.
+function parseDms(s) {
+  const t = s.trim().replace(/[′’']/g, "'").replace(/[″”"]|''/g, '"');
+  const m = t.match(/^([NSEW])?\s*(\d+(?:\.\d+)?)\s*(?:°|d|\s)\s*(?:(\d+(?:\.\d+)?)\s*(?:'|m|\s)\s*)?(?:(\d+(?:\.\d+)?)\s*(?:"|s)?\s*)?([NSEW])?$/i);
+  if (!m || (m[1] && m[5])) return null;
+  const hemi = (m[1] || m[5] || '').toUpperCase();
+  const v = parseFloat(m[2]) + (m[3] ? parseFloat(m[3]) / 60 : 0) + (m[4] ? parseFloat(m[4]) / 3600 : 0);
+  if ((m[3] && parseFloat(m[3]) >= 60) || (m[4] && parseFloat(m[4]) >= 60)) return null;
+  return { v: hemi === 'S' || hemi === 'W' ? -v : v, hemi };
+}
+
+function dmsPair(t) {
+  // Split at the first hemisphere letter followed by more text, or at a comma.
+  const tries = [];
+  for (const re of [/^(.*?[NS])\s*,?\s*(.+[EW])$/i, /^([NS].*?)\s*,?\s*([EW].+)$/i]) {
+    const m = t.match(re);
+    if (m) tries.push([m[1], m[2]]);
+  }
+  if (t.split(',').length === 2) tries.push(t.split(','));
+  let a = null;
+  let b = null;
+  for (const [p, q] of tries) {
+    a = parseDms(p);
+    b = parseDms(q);
+    if (a && b) break;
+  }
+  if (!a || !b) return null;
+  if ((a.hemi === 'E' || a.hemi === 'W') && (b.hemi === 'N' || b.hemi === 'S')) return { lat: b.v, lon: a.v };
+  return { lat: a.v, lon: b.v };
+}
+
+const okLatLon = (lat, lon) => Number.isFinite(lat) && Number.isFinite(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180;
+
+// Parse a pasted location. Accepts:
+//   Google Maps URLs and fragments: "@38.9399904,-78.2134339,3571m", "@38.9,-78.2,17z",
+//     "https://www.google.com/maps/@38.93,-78.21,3571m/data=!3m1!1e3?entry=ttu", "?q=38.9,-78.2", "!3d38.9!4d-78.2";
+//   Trace's own "#16.06/38.94/-78.18" (or a full Trace URL with it);
+//   "lat, lon", "38.9N 78.2W", and degrees/minutes/seconds.
+// Returns {lat, lon, zoom?, meters?} (zoom is a MapLibre zoom) or null. Only text is
+// read; nothing is fetched.
+export function parseLocation(text) {
+  if (typeof text !== 'string') return null;
+  let t = text.trim();
+  if (!t) return null;
+  try { if (/%[0-9a-f]{2}/i.test(t)) t = decodeURIComponent(t); } catch { /* keep as typed */ }
+  // Google "@lat,lon,<n>m" / "<n>z" / "<n>a".
+  let m = t.match(new RegExp(`@(${NUM}),\\s*(${NUM})(?:,\\s*(\\d+(?:\\.\\d+)?)([mza]))?`, 'i'));
+  if (m) {
+    const lat = parseFloat(m[1]);
+    const lon = parseFloat(m[2]);
+    if (!okLatLon(lat, lon)) return null;
+    const out = { lat, lon };
+    if (m[3]) {
+      const v = parseFloat(m[3]);
+      const unit = m[4].toLowerCase();
+      if (unit === 'z') out.zoom = v - 1; // Google zooms count 256 px tiles
+      else out.meters = v; // "m" view height in meters ("a" altitude: treated the same)
+    }
+    return out;
+  }
+  // Trace "#zoom/lat/lon".
+  m = t.match(new RegExp(`(?:^|#)(\\d+(?:\\.\\d+)?)/(${NUM})/(${NUM})(?:/|$)`));
+  if (m && (t.startsWith('#') || /^https?:/i.test(t) || /^\d/.test(t))) {
+    const lat = parseFloat(m[2]);
+    const lon = parseFloat(m[3]);
+    if (okLatLon(lat, lon)) return { lat, lon, zoom: parseFloat(m[1]) };
+  }
+  // Google data blob "!3d<lat>!4d<lon>".
+  m = t.match(new RegExp(`!3d(${NUM})!4d(${NUM})`));
+  if (m && okLatLon(parseFloat(m[1]), parseFloat(m[2]))) return { lat: parseFloat(m[1]), lon: parseFloat(m[2]) };
+  const simple = parseLatLon(t);
+  if (simple) return simple;
+  const d = dmsPair(t);
+  if (d && okLatLon(d.lat, d.lon)) return d;
+  return null;
+}
+
 // Closest point to p on segment a-b in a flat 2D space (screen pixels).
 // Returns {x, y, t, d}.
 export function closestOnSegment(p, a, b) {

@@ -42,14 +42,25 @@
 </header>
 
 <main id="main">
-  <div id="map" aria-label="Map"></div>
+  <div id="stage">
+    <div id="map" aria-label="Map"></div>
+    <div id="compare-wrap" hidden><div id="compare-map" aria-hidden="true"></div></div>
+    <div id="swipe-handle" hidden role="slider" tabindex="0" aria-label="Compare divider" aria-valuemin="0" aria-valuemax="100" title="Drag to compare (arrow keys move it)"><span>&#x2194;</span></div>
+    <div id="map-hud" class="hud">
+      <button type="button" id="source-badge" class="badge" title="Basemap in use. Click for basemap choices.">–</button>
+      <button type="button" id="sharpest" class="badge-btn" hidden title="Zoom out to the sharpest level of this imagery">Sharpest</button>
+      <button type="button" id="q-labels" class="badge-btn" aria-pressed="false" title="Place labels: states, counties, towns and major roads (USGS, public domain)">Labels</button>
+      <button type="button" id="q-rail" class="badge-btn" aria-pressed="false" title="Railways from OpenStreetMap (OpenRailwayMap)">Rail</button>
+      <button type="button" id="q-compare" class="badge-btn" aria-pressed="false" title="Compare with another basemap">Compare</button>
+    </div>
+  </div>
   <div id="measure-box" class="float" hidden></div>
   <aside id="panel" aria-label="Side panel">
     <nav class="tabs" role="tablist">
       <button type="button" role="tab" data-tab="feature" aria-selected="true">Feature</button>
       <button type="button" role="tab" data-tab="layers" aria-selected="false">Layers</button>
       <button type="button" role="tab" data-tab="files" aria-selected="false">Files</button>
-      <button type="button" id="panel-collapse" title="Hide panel" aria-label="Hide panel">&#x276F;</button>
+      <button type="button" id="panel-collapse" title="Hide the panel for a full-width map (\)" aria-label="Hide panel">Hide &#x276F;</button>
     </nav>
 
     <section class="tab" id="tab-feature" role="tabpanel">
@@ -81,11 +92,36 @@
     <section class="tab" id="tab-layers" role="tabpanel" hidden>
       <h2>Basemap</h2>
       <div id="basemaps" class="radios"></div>
+      <div id="vgin-year-row" class="subrow">
+        <label>Virginia flight <select id="vgin-year" aria-describedby="vgin-year-note"><option value="">Latest</option></select></label>
+        <p id="vgin-year-note" class="muted small">VGIN flies part of the state each spring, before the leaves are out. An older flight can show track under trees better.</p>
+      </div>
       <div id="custom-url-row" class="row" hidden>
         <input id="custom-url" type="url" placeholder="https://example.org/tiles/{z}/{x}/{y}.png" aria-label="Custom tile URL">
         <button type="button" id="custom-apply">Use</button>
       </div>
-      <label class="slider">Basemap brightness <input id="basemap-opacity" type="range" min="0.2" max="1" step="0.05" value="1"></label>
+      <label class="slider">Basemap opacity <input id="basemap-opacity" type="range" min="0.2" max="1" step="0.05" value="1"></label>
+      <h2>Image detail</h2>
+      <label class="slider">Brightness <output id="bright-out"></output> <input id="d-bright" type="range" min="-0.5" max="0.5" step="0.05" value="0"></label>
+      <label class="slider">Contrast <output id="contrast-out"></output> <input id="d-contrast" type="range" min="-0.6" max="0.9" step="0.05" value="0"></label>
+      <label>Sharpen <select id="d-sharpen"><option value="off">Off</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+      <label class="check"><input type="checkbox" id="d-gray"> Grayscale</label>
+      <label class="check" title="When zoomed past the imagery's own detail, show its pixels as squares instead of smoothing them"><input type="checkbox" id="d-crisp"> Crisp pixels when enlarged</label>
+      <div class="row"><button type="button" id="d-reset">Reset image detail</button></div>
+      <h2>Overlays</h2>
+      <label class="check"><input type="checkbox" id="ov-labels"> Place labels <span class="muted small">(states, counties, towns, major roads)</span></label>
+      <label class="slider sub">Labels opacity <input id="ov-labels-op" type="range" min="0.2" max="1" step="0.05" value="1"></label>
+      <label class="check"><input type="checkbox" id="ov-rail"> Railways <span class="muted small">(OpenStreetMap via OpenRailwayMap)</span></label>
+      <label class="slider sub">Railways opacity <input id="ov-rail-op" type="range" min="0.2" max="1" step="0.05" value="0.7"></label>
+      <p class="muted small">Labels fade as you zoom in so they don't hide track. Railways are OpenStreetMap's mapping, not the photo: trace what the image shows.</p>
+      <h2>Compare</h2>
+      <label>Compare with <select id="cmp-id"></select></label>
+      <div class="seg" role="radiogroup" aria-label="Compare mode">
+        <label><input type="radio" name="cmp-mode" value="swipe" checked> Swipe</label>
+        <label><input type="radio" name="cmp-mode" value="fade"> Fade</label>
+      </div>
+      <label class="slider"><span id="cmp-pos-label">Divider</span> <input id="cmp-pos" type="range" min="0" max="1" step="0.01" value="0.5"></label>
+      <p class="muted small">Swipe shows the other basemap right of the divider (without your drawing); Fade blends it over this one, under your drawing.</p>
       <h2>My drawing</h2>
       <label class="check"><input type="checkbox" id="show-drawing" checked> Show my drawing</label>
       <label class="check"><input type="checkbox" id="snap-refs" checked> Snap to reference layers</label>
@@ -124,14 +160,15 @@
       <div id="folder-box"></div>
     </section>
   </aside>
-  <button type="button" id="panel-open" title="Show panel" hidden>&#x276E; Panel</button>
+  <button type="button" id="panel-open" title="Show the panel (\)" hidden>&#x276E; Panel</button>
 </main>
 
 <footer class="bar status" id="statusbar">
   <button type="button" id="coords" class="coords" title="Click to copy lat, lon">–</button>
   <span id="zoom" class="muted">z–</span>
-  <form id="goto" class="goto" autocomplete="off"><input id="goto-input" type="text" placeholder="Go to lat, lon" aria-label="Go to latitude, longitude"><button type="submit">Go</button></form>
-  <a id="gmaps" href="#" target="_blank" rel="noopener" title="Open this spot in Google Maps, for looking only">Google Maps ↗</a>
+  <form id="goto" class="goto" autocomplete="off"><input id="goto-input" type="text" placeholder="Go to: lat, lon or a Google link" aria-label="Go to a place: latitude, longitude, DMS, or a Google Maps or Trace link" title="lat, lon · 38°56'24&quot;N 78°12'48&quot;W · @lat,lon,3571m · a Google Maps or Trace link. You can also paste one anywhere on the map."><button type="submit">Go</button></form>
+  <a id="gmaps" href="#" target="_blank" rel="noopener" title="Open this spot in Google Maps (same @lat,lon,height link), for looking only">Google Maps ↗</a>
+  <button type="button" id="copy-glink" class="mini" title="Copy a Google-style link to this view (@lat,lon,height in meters)">Copy @link</button>
   <span class="gnote" title="Google's imagery terms don't allow copying shapes from it. Trace from this page's own basemaps (USGS, state imagery).">look only; trace from USGS/state imagery here</span>
   <span id="message" class="message" role="status" aria-live="polite"></span>
 </footer>
@@ -165,7 +202,10 @@
       </section>
       <section>
         <h3>Map</h3>
-        <p>Scroll or pinch to zoom, drag to pan. The address bar keeps the view (<code>#zoom/lat/lon</code>), so you can share a link to a spot. Click the coordinates at the bottom to copy them; type <code>lat, lon</code> in “Go to”.</p>
+        <p>Scroll or pinch to zoom, drag to pan. The address bar keeps the view (<code>#zoom/lat/lon</code>), so you can share a link to a spot. Click the coordinates at the bottom to copy them.</p>
+        <p>“Go to” (<kbd>G</kbd>) takes <code>lat, lon</code>, degrees/minutes/seconds, Google's <code>@lat,lon,3571m</code> or <code>@lat,lon,17z</code>, a whole Google Maps link, or a Trace link. Paste one anywhere on the map (<kbd>Ctrl/Cmd+V</kbd>) to jump there. Only the numbers are read; nothing is fetched from Google. “Copy @link” copies the view as a Google-style link.</p>
+        <p><b>Basemap:</b> “Best available” picks the sharpest imagery for the view: Virginia's VGIN (1 ft) inside Virginia, full-resolution USGS NAIP elsewhere in the US when zoomed in. The badge on the map names it and its detail, and “Sharpest” zooms to its last real level; closer views enlarge that level (up to zoom 21). A basemap you pick yourself is remembered per project. <kbd>\</kbd> hides or shows the panel.</p>
+        <p><b>Detail:</b> Layers → Image detail has brightness, contrast, sharpen, grayscale and crisp pixels; Overlays add place labels and OpenStreetMap railways; Compare swipes or fades between two basemaps.</p>
         <p>Google Maps opens the same spot for comparison only: its terms don't allow tracing from it, so trace from this page's basemaps (USGS, Virginia VGIN). Each new shape records the basemap it was drawn on (<code>traced_on</code>).</p>
         <h3>Saving</h3>
         <p>Every change is saved in this browser (IndexedDB), per project. Nothing is sent anywhere. To share, use Files → Download, Copy JSON or a folder. In Chrome and Edge, Files → Folder can save to and open from a folder such as a USB drive; Safari and Firefox download the file instead.</p>

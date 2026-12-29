@@ -51,14 +51,44 @@ h1 { font-size: 15px; margin: 0 6px 0 0; font-weight: 600; color: var(--muted); 
 @media (max-width: 760px) { .brand span, h1, .save-state { display: none; } }
 
 #main { position: absolute; top: var(--bar-h); bottom: var(--status-h); left: 0; right: 0; display: flex; }
-#map { flex: 1 1 auto; position: relative; min-width: 0; }
+#stage { flex: 1 1 auto; position: relative; min-width: 0; overflow: hidden; }
+#map { position: absolute; inset: 0; }
+#compare-wrap { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+#compare-map { position: absolute; inset: 0; }
+#swipe-handle { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: var(--cyan); z-index: 2; cursor: ew-resize; touch-action: none; }
+#swipe-handle span { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 34px; height: 34px; border-radius: 50%; background: var(--navy); color: var(--white); border: 2px solid var(--cyan); display: flex; align-items: center; justify-content: center; font-size: 16px; }
+#swipe-handle:focus-visible span { outline: 2px solid var(--white); }
+.hud { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 3; display: flex; gap: 4px; align-items: center; max-width: calc(100% - 200px); }
+.hud button { min-height: 28px; padding: 3px 9px; font-size: 12px; background: rgba(0, 9, 34, .82); color: #fcfbfb; border-color: #3b4a72; white-space: nowrap; }
+.hud button:hover:not(:disabled) { background: rgba(18, 32, 70, .92); }
+.hud button[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); }
+.hud .badge { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.hud .badge b { color: var(--cyan); font-weight: 600; }
+.hud .badge .warn { color: #ffd666; }
+.subrow { margin: 2px 0 6px 24px; }
+.subrow label { margin: 4px 0; }
+.subrow p { margin: 2px 0; }
+.slider.sub { margin-left: 24px; }
+.slider output { color: var(--fg); font-variant-numeric: tabular-nums; }
+.seg { display: flex; gap: 14px; margin: 6px 0; }
+.tab .seg label { display: flex; align-items: center; gap: 5px; margin: 0; color: var(--fg); }
+.seg input { width: auto; min-height: 0; margin: 0; }
+button.mini { min-height: 24px; padding: 2px 8px; font-size: 12px; flex: none; }
 #panel { flex: none; width: var(--panel-w); background: var(--bg); border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
 body.panel-hidden #panel { display: none; }
 #panel-open { position: absolute; right: 10px; top: 10px; z-index: 3; }
+/* Small screens: the panel floats over the map (the map keeps its full width) and starts hidden. */
+@media (max-width: 900px) {
+  #panel { position: absolute; right: 0; top: 0; bottom: 0; z-index: 5; width: min(var(--panel-w), 92vw); box-shadow: -4px 0 14px #0007; }
+  .hud { left: 56px; transform: none; max-width: calc(100% - 150px); flex-wrap: wrap; }
+  #copy-glink { display: none; }
+}
+@media (max-width: 600px) { .goto input { width: 120px; } #gmaps { display: none; } }
 .tabs { display: flex; gap: 2px; padding: 6px 6px 0; border-bottom: 1px solid var(--line); flex: none; }
 .tabs [role="tab"] { border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom: none; background: transparent; }
 .tabs [role="tab"][aria-selected="true"] { background: var(--bg2); font-weight: 600; }
-#panel-collapse { margin-left: auto; background: transparent; border: none; }
+#panel-collapse { margin-left: auto; background: transparent; border: 1px solid transparent; font-size: 12px; color: var(--muted); }
+#panel-collapse:hover { color: var(--fg); border-color: var(--line); }
 .tab { padding: 10px 12px 16px; overflow: auto; min-height: 0; flex: 1 1 auto; }
 .tab h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 16px 0 6px; }
 .tab h2:first-child { margin-top: 2px; }
@@ -108,7 +138,7 @@ body.panel-hidden #panel { display: none; }
 .coords { font: 12px ui-monospace, Menlo, monospace; padding: 2px 6px; min-height: 24px; flex: none; width: 25ch; text-align: left; white-space: nowrap; }
 #zoom { flex: none; width: 5ch; font-variant-numeric: tabular-nums; }
 .goto { display: flex; gap: 4px; flex: none; }
-.goto input { width: 170px; min-height: 24px; padding: 2px 6px; font-size: 12px; }
+.goto input { width: 200px; min-height: 24px; padding: 2px 6px; font-size: 12px; }
 .goto button { min-height: 24px; padding: 2px 8px; font-size: 12px; }
 #gmaps { flex: none; white-space: nowrap; }
 .gnote { flex: 0 1 auto; min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
