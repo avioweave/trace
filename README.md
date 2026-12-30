@@ -2,6 +2,9 @@
 
 # AvioWeave Trace
 
+<img src="icon.svg" width="72" height="72" alt="icon" align="right">
+
+
 <picture>
   <source media="(max-width: 640px)" srcset="docs/social-preview-640.jpg">
   <img src="docs/social-preview.jpg" alt="AvioWeave Trace: map roads and rails from above" width="640">
