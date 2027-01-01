@@ -65,6 +65,19 @@ test('sharpest imagery, overzoom, overlays, collapsible panel', { timeout: 12000
     for (const t of vgin) assert.doesNotMatch(t.url, /\/tile\/(2[0-9]|1\d{2})\//, `no tile above level 19: ${t.url}`);
     assert.deepEqual(vgin.filter((t) => t.status !== 200 && t.status !== 404), [], 'VGIN responses are 200 (or 404 past the cache, which we never ask for)');
 
+    // --- labels opacity slider actually changes the rendered opacity ---
+    // Regression: a past version applied the slider as ['*', LABEL_OPACITY, v],
+    // nesting a "zoom" interpolate inside another expression; MapLibre rejects
+    // that paint value silently, so the slider had no visible effect at all.
+    const before = await page.evaluate(() => window.__trace.map.getPaintProperty('labels-roads', 'raster-opacity'));
+    await page.click('[data-tab="layers"]');
+    await page.fill('#ov-labels-op', '0.3');
+    await page.dispatchEvent('#ov-labels-op', 'input');
+    await page.waitForTimeout(200);
+    const after = await page.evaluate(() => window.__trace.map.getPaintProperty('labels-roads', 'raster-opacity'));
+    assert.notDeepEqual(after, before, 'moving the labels-opacity slider changes the layer paint property');
+    assert.equal(after[0], 'interpolate', 'still a valid top-level interpolate, not rejected by MapLibre');
+
     // --- collapsible panel ---
     const widthBefore = await page.evaluate(() => document.getElementById('map').getBoundingClientRect().width);
     await page.click('#panel-collapse');

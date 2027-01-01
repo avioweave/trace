@@ -240,8 +240,18 @@ export const LABEL_OVERLAYS = [
   },
 ];
 
-// Labels fade at close zoom so they don't hide track.
-export const LABEL_OPACITY = ['interpolate', ['linear'], ['zoom'], 14, 0.95, 16, 0.75, 18, 0.45, 20, 0.3];
+// Labels fade at close zoom so they don't hide track. The zoom-interpolated
+// stops and the 0-1 user opacity multiplier have to be baked into one
+// expression: a style "zoom" expression may only appear as the direct input
+// to a top-level "step"/"interpolate" expression, so wrapping this in
+// `['*', LABEL_OPACITY, v]` is rejected by MapLibre at paint-property time
+// (silently: the property keeps its old value and `map.on('error')` reports
+// it). labelOpacityExpr(v) folds v into the stop values instead.
+const LABEL_OPACITY_STOPS = [[14, 0.95], [16, 0.75], [18, 0.45], [20, 0.3]];
+export const LABEL_OPACITY = ['interpolate', ['linear'], ['zoom'], ...LABEL_OPACITY_STOPS.flat()];
+export function labelOpacityExpr(multiplier = 1) {
+  return ['interpolate', ['linear'], ['zoom'], ...LABEL_OPACITY_STOPS.flatMap(([z, v]) => [z, v * multiplier])];
+}
 
 // ---------------- custom URLs, Google links ----------------
 

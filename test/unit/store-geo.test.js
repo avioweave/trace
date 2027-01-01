@@ -10,6 +10,7 @@ import {
 } from '../../src/geo.js';
 import {
   checkTileUrl, googleMapsUrl, googleStyle, BASEMAPS, DEFAULT_BASEMAP, AUTO, chooseAuto, zoomLimit, enlargement,
+  LABEL_OPACITY, labelOpacityExpr,
 } from '../../src/basemaps.js';
 import { inVirginia } from '../../src/virginia.js';
 import { unsharp } from '../../src/imagery.js';
@@ -162,4 +163,28 @@ test('unsharp mask sharpens edges without changing a flat field', () => {
   unsharp(edge, 4, 4, 1.2);
   const mid = (1 * 4 + 2) * 4; // left edge of the bright column, after sharpening
   assert.ok(edge[mid] > 255 - 1 || edge[mid] === 255, 'sharpened edge pixel stays clamped at the bright side');
+});
+
+test('labelOpacityExpr keeps "zoom" as a top-level interpolate input (style spec)', () => {
+  // Regression: an earlier version applied the labels-opacity slider as
+  // ['*', LABEL_OPACITY, v], nesting the zoom-interpolated LABEL_OPACITY
+  // expression inside a '*' operator. MapLibre's style spec requires a
+  // "zoom" expression to be the direct input of a top-level "step" or
+  // "interpolate" expression; nesting it like that is invalid and MapLibre
+  // rejects the setPaintProperty call silently (the old value is kept, and
+  // the rejection only surfaces later via the map's own 'error' event) -- so
+  // the labels-opacity slider had no visible effect at all.
+  const full = labelOpacityExpr(1);
+  assert.deepEqual(full, LABEL_OPACITY, 'multiplier of 1 matches the unscaled default');
+  assert.equal(full[0], 'interpolate', '"zoom" stays the direct input of a top-level interpolate');
+  assert.deepEqual(full[2], ['zoom']);
+
+  const half = labelOpacityExpr(0.5);
+  assert.equal(half[0], 'interpolate');
+  assert.deepEqual(half[2], ['zoom']);
+  // Stop values (every other entry after the zoom input) are scaled, not the
+  // structure wrapped in another operator.
+  const fullValues = full.slice(3).filter((_, i) => i % 2 === 1);
+  const halfValues = half.slice(3).filter((_, i) => i % 2 === 1);
+  assert.deepEqual(halfValues, fullValues.map((v) => v * 0.5));
 });

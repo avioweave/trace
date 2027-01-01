@@ -2,7 +2,7 @@
 
 import {
   BASEMAPS, AUTO, DEFAULT_BASEMAP, MAX_ZOOM, VGIN_YEARS, basemapById, chooseAuto, zoomLimit, enlargement, vginYearsUrls, yearsFromIdentify,
-  RAIL_OVERLAY, LABEL_OVERLAYS, LABEL_OPACITY, checkTileUrl, googleMapsUrl, googleStyle,
+  RAIL_OVERLAY, LABEL_OVERLAYS, LABEL_OPACITY, labelOpacityExpr, checkTileUrl, googleMapsUrl, googleStyle,
 } from './basemaps.js';
 import { inVirginia } from './virginia.js';
 import { installSharpen, sharpenUrl } from './imagery.js';
@@ -258,7 +258,7 @@ function initOverlays() {
 }
 function applyLabelOpacity() {
   const v = LS.get('labelsOpacity', 1);
-  const expr = ['*', LABEL_OPACITY, v];
+  const expr = labelOpacityExpr(v);
   for (const id of ['labels-bounds', 'labels-roads']) if (map.getLayer(id)) map.setPaintProperty(id, 'raster-opacity', expr);
 }
 function applyRailOpacity() {
